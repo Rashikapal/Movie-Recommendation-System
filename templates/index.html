@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Recommendation System - Discover Similar Movies</title>
+  
+  <!-- SEO Meta Tags -->
+  <meta name="description" content="A content-based movie recommendation system that matches and recommends films based on genres, keywords, cast, and directors using TF-IDF and Cosine Similarity.">
+  <meta name="author" content="Antigravity Pair Programmer">
+  
+  <!-- Font & Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Main Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+  <!-- Header Navigation -->
+  <header>
+    <div class="nav-container">
+      <a href="/" class="logo-section" id="nav-logo">
+        <i class="fa-solid stroke-icon fa-film logo-icon"></i>
+        <span class="logo-text">Cine<span>Match</span></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#recommender-section"><i class="fa-solid fa-magnifying-glass"></i> Recommend</a>
+        <a href="#stats-section"><i class="fa-solid fa-chart-simple"></i> Analytics</a>
+        <a href="#algorithm-explanation"><i class="fa-solid fa-gears"></i> How It Works</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero Headline -->
+  <section class="hero-section">
+    <h1 class="hero-title">Movie Recommendation System</h1>
+    <p class="hero-subtitle">Discover movies similar to the ones you already love. Backed by machine learning content-filtering.</p>
+  </section>
+
+  <!-- Main Content Layout -->
+  <main>
+    
+    <!-- Warning banner if models aren't trained -->
+    {% if not models_loaded %}
+    <div class="alert-banner warning" id="model-warning-alert">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <div>
+        <strong>Warning:</strong> Recommendation models are not trained yet. Please run:
+        <code>python training/train_recommender.py</code> on your local server.
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Error/Alert Banner (JS Controlled) -->
+    <div class="alert-banner" id="error-banner" style="display: none;">
+      <i class="fa-solid fa-circle-exclamation"></i>
+      <span id="error-message">Movie not found. Please select a movie from the available dataset.</span>
+      <i class="fa-solid fa-xmark alert-close" id="error-close"></i>
+    </div>
+
+    <!-- Recommender Panel -->
+    <section id="recommender-section" class="search-container">
+      <div class="search-form-group">
+        <div class="input-wrapper">
+          <i class="fa-solid fa-magnifying-glass search-icon-inside"></i>
+          <input type="text" 
+                 id="movie-search-input" 
+                 class="search-input" 
+                 placeholder="Type a movie title (e.g., The Dark Knight, Avatar...)"
+                 autocomplete="off"
+                 required>
+          <!-- Suggestions Dropdown -->
+          <div class="autocomplete-dropdown" id="suggestions-box"></div>
+        </div>
+        
+        <div class="search-controls">
+          <div class="recommend-count-group">
+            <label for="top-n-select">Show recommendations:</label>
+            <select id="top-n-select" class="count-select">
+              <option value="5" selected>Top 5</option>
+              <option value="10">Top 10</option>
+            </select>
+          </div>
+          
+          <button type="button" id="recommend-submit-btn" class="recommend-btn">
+            <span id="btn-text">Recommend Movies</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loading Spinner -->
+    <div class="loader-container" id="loading-spinner">
+      <div class="spinner"></div>
+      <p style="margin-top: 1rem; color: var(--text-secondary);">Calculating Cosine Similarity scores...</p>
+    </div>
+
+    <!-- Showcase Selected Movie -->
+    <section class="selected-movie-section" id="selection-showcase">
+      <div style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 2px; color: var(--primary-color); font-weight: 700; margin-bottom: 0.5rem;">
+        You Selected
+      </div>
+      <h2 class="selected-movie-title" id="selected-title">Interstellar</h2>
+      <div class="selected-movie-meta" id="selected-meta">
+        <span class="badge year">2014</span>
+        <span class="badge genre">Science Fiction</span>
+        <span class="badge genre">Adventure</span>
+      </div>
+      <p class="selected-movie-desc" id="selected-overview">
+        Interstellar chronicles the adventures of a group of explorers who make use of a newly discovered wormhole.
+      </p>
+      <div class="people-info">
+        <div class="info-item">
+          <span>Director</span>
+          <p id="selected-director">Christopher Nolan</p>
+        </div>
+        <div class="info-item">
+          <span>Key Cast</span>
+          <p id="selected-cast">Matthew McConaughey, Anne Hathaway, Jessica Chastain</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase Recommendations -->
+    <section class="recommendations-wrapper" id="recommendations-box">
+      <h3 class="section-title">Recommended Movies</h3>
+      <div class="recommendations-grid" id="recommendations-grid">
+        <!-- Rendered dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- Analytics Dashboard Section -->
+    <section id="stats-section" class="dashboard-section">
+      <h3 class="section-title" style="margin-bottom: 2.5rem;">Dataset & Recommendation Statistics</h3>
+      
+      <!-- Metrics Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-number" id="stat-movies-count">0</div>
+          <div class="stat-label">Total Movies</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="stat-genres-count">0</div>
+          <div class="stat-label">Total Genres</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="stat-recs-capacity">4,803</div>
+          <div class="stat-label">Available for recommendations</div>
+        </div>
+      </div>
+
+      <!-- Live Dynamic Charts -->
+      <div class="charts-grid">
+        <div class="chart-wrapper">
+          <h4 class="chart-title"><i class="fa-solid fa-list-ul"></i> Top 10 Genres in Dataset</h4>
+          <div class="canvas-container">
+            <canvas id="genreDistributionChart"></canvas>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <h4 class="chart-title"><i class="fa-solid fa-calendar-days"></i> Movies by Release Year (Post-1960)</h4>
+          <div class="canvas-container">
+            <canvas id="yearDistributionChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Machine Learning Algorithm Explanation -->
+    <section id="algorithm-explanation" class="dashboard-section" style="margin-top: 4rem; background: rgba(22, 26, 38, 0.4);">
+      <h3 class="section-title">How the Recommendation Algorithm Works</h3>
+      
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; margin-top: 2rem;">
+        <div>
+          <h4 style="color: var(--primary-color); margin-bottom: 0.75rem;"><i class="fa-solid fa-tags"></i> 1. Combined Feature Soup</h4>
+          <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">
+            We merge crucial metadata fields: <strong>overview</strong>, <strong>genres</strong>, <strong>keywords</strong>, <strong>cast</strong> (top 3 actors), and the <strong>director</strong>. 
+            All strings are lowercased and stripped of spaces (e.g. "Christopher Nolan" becomes "christophernolan") to prevent tag fragmentation.
+          </p>
+        </div>
+        <div>
+          <h4 style="color: var(--primary-color); margin-bottom: 0.75rem;"><i class="fa-solid fa-calculator"></i> 2. TF-IDF Vectorization</h4>
+          <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">
+            <strong>Term Frequency - Inverse Document Frequency</strong> converts word soups into numbers. 
+            It highlights unique keywords (like <em>spacetime</em> or <em>superhero</em>) while reducing the weight of words that occur in almost every description (like <em>the</em> or <em>about</em>).
+          </p>
+        </div>
+        <div>
+          <h4 style="color: var(--primary-color); margin-bottom: 0.75rem;"><i class="fa-solid fa-chart-line"></i> 3. Cosine Similarity</h4>
+          <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">
+            We measure the cosine of the angle between high-dimensional vector representations. 
+            It ranges from 0 to 1. The closer to 1, the more similar the themes. Recommendations are generated dynamically from the similarity scores in descending order.
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer Section -->
+  <footer>
+    <div style="max-width: 1200px; margin: 0 auto; padding: 0 1rem;">
+      <p>&copy; 2026 CineMatch. Designed for data science students and film enthusiasts.</p>
+      <p style="font-size: 0.8rem; color: var(--text-muted);">
+        Powered by Python, Flask, Pandas, and Scikit-Learn. Uses the TMDB 5000 Movie Dataset.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Chart.js from CDN for premium graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <!-- Client-side Logic Script -->
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
